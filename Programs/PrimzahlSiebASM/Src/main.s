@@ -1,51 +1,11 @@
-Obergrenze = 1000;
-Anzahl = 0
-
-Feld Sieb 1001 indizes, Byte
-Feld Primzahlen 500, indizes, Halfword
-
-
-//	Feld Sieb prepariren 
-    Feld Sieb[0] = 0
-    Feld Sieb[1] = 0
-
-    for (int i = 2; i <= Obergrenze; i++) {
-        sieb[i] = 1;
-    }
-
-//	Sieb des Eratosthenes
-
-    for (int p = 2; p * p <= Obergrenze; p++) {
-
-    if sieb[p] == 1 {
-
-       for (int j = p * p; j <= Obergrenze; j = j + p) {
-	        sieb[j] = 0;
-        }
-    }
-
-//  Abspeichern der Primzahlen
-
-    for (int i = 2; i <= Obergrenze; i++) {
-
-        if (sieb[i] == 1) {
-
-            Feld Primzahlen[anzahl] = i;
-            anzahl++;
-        }
-    }
-
-      
-
-
-
-      
-
         AREA SiebData, DATA, READWRITE
 
-Sieb    SPACE 1001              ; Reserviert 1001 Byte im Speicher
+Sieb            SPACE 1001              ; Reserviert 1001 Byte im Speicher
+                ALIGN 2
+Primzahlen      SPACE 500 * 2           ; Reserviert 500 Halfwords im Speicher
 
-Obergrenze EQU 1000             ; Konstante Obergrenze
+Obergrenze      EQU 1000                ; Konstante Obergrenze
+
 
         AREA |.text|, CODE, READONLY
         THUMB
@@ -58,89 +18,135 @@ main
         ; Registerbelegung:
         ; R0 = Obergrenze
         ; R1 = Startadresse des Siebs
-        ; R2 = i
-        ; R3 = p
-        ; R4 = j
-        ; R5 = p * p
-        ; R6 = Hilfsvariable
+        ; R2 = i / p
+        ; R4 = j / p * p
+        ; R6 = Hilfsregister für Siebwerte (0 oder 1)
+        ; R7 = Aktuelle Speicheradresse im Primzahlenfeld
+        ; R8 = Zähler der Primzahlen
 
 
-       
-        ; Feld Sieb vorbereiten
-    
-        MOV     R0, #Obergrenze
-        LDR     R1, =Sieb
+
+
+
+
+; Siebfeld vorbereiten
+;====================================================================================
+
+        MOV     R0, #Obergrenze         ; R0 = Konstante Obergrenze 
+        LDR     R1, =Sieb               ; R1 = Startadresse von Sieb
+        MOV     R2, #2                  ; i = 2
 
         MOV     R6, #0
-        STRB    R6, [R1, #0]    ; Sieb[0] = 0
-        STRB    R6, [R1, #1]    ; Sieb[1] = 0
+        STRB    R6, [R1, #0]            ; Sieb[0] = 0
+        STRB    R6, [R1, #1]            ; Sieb[1] = 0
 
-        MOV     R2, #2          ; i = 2
-        MOV     R6, #1
+        
 
 For_01
-
+        MOV     R6, #1                  ; R6 = 1
+        
 Until_01
-        CMP     R2, R0          ; Vergleiche i mit Obergrenze
-        BGT     endFor_01       ; Abbruch, wenn i > Obergrenze
+        CMP     R2, R0                  ; Vergleiche i mit der Obergrenze
+        BGT     endFor_01               ; Abbruch, wenn i > Obergrenze
 
 DoFor_01
-        STRB    R6, [R1, R2]    ; Sieb[i] = 1
+        STRB    R6, [R1, R2]            ; Sieb[i] = 1
 
 Step_01
-        ADD     R2, R2, #1      ; i++
+        ADD     R2, R2, #1              ; i++
         B       Until_01
 
 endFor_01
 
- 
 
-        ;Sieb
 
-        MOV     R3, #2          ; p = 2
+
+
+
+; Sieb des Eratosthenes
+;====================================================================================
 
 For_02
-
-        MUL     R5, R3, R3      ; Berechne p * p
+        MOV     R2, #2                  ; p = 2        
 
 Until_02
-        CMP     R5, R0          ; Vergleiche p * p mit Obergrenze
-        BGT     endFor_02       ; Abbruch, wenn p * p > Obergrenze
+
+        MUL     R4, R2, R2              ; Berechne j = p * p
+
+        CMP     R4, R0                  ; Vergleiche j mit der Obergrenze
+        BGT     endFor_02               ; Abbruch, wenn j > Obergrenze
 
 DoFor_02
 
 if_01
-        ; if (Sieb[p] == 1)
-
-        LDRB    R6, [R1, R3]    ; Lade Sieb[p] in R6
-        CMP     R6, #1          ; Ist Sieb[p] gleich 1?
-        BNE     endIf_01        ; Wenn nicht, ueberspringe if-Block
+        LDRB    R6, [R1, R2]            ; Lade Sieb[p] in R6
+        CMP     R6, #1                  ; Ist Sieb[p] gleich 1?
+        BNE     endIf_01                ; Überspringe den if-Block, wenn Sieb[p] != 1
 
 then_01
-        ; Vielfache herausstreichen
-
-        MOV     R4, R5          ; j = p * p
         MOV     R6, #0
 
 For_03
 
 Until_03
-        CMP     R4, R0          ; Vergleiche j mit Obergrenze
-        BGT     endFor_03       ; Abbruch, wenn j > Obergrenze
+        CMP     R4, R0                  ; Vergleiche j mit der Obergrenze
+        BGT     endFor_03               ; Abbruch, wenn j > Obergrenze
 
 DoFor_03
-        STRB    R6, [R1, R4]    ; Sieb[j] = 0
+        STRB    R6, [R1, R4]            ; Sieb[j] = 0
 
 Step_03
-        ADD     R4, R4, R3      ; j = j + p
-        B       Until_03
+        ADD     R4, R4, R2              ; j = j + p
+        B       For_03
 
 endFor_03
 
 endIf_01
 
 Step_02
-        ADD     R3, R3, #1      ; p++
-        B       For_02
+        ADD     R2, R2, #1              ; p++
+        B       Until_02
 
 endFor_02
+
+
+
+
+
+
+; Primzahlen speichern
+;====================================================================================
+    
+For_04
+        MOV     R2, #2                  ; i = 2
+        MOV     R8, #0                  ; Anzahl der Primzahlen = 0
+        LDR     R7, =Primzahlen         ; R7 = Startadresse von Primzahlen
+
+Until_04
+        CMP     R2, #Obergrenze         ; Vergleiche i mit der Obergrenze
+        BGT     endFor_04               ; Abbruch, wenn i > Obergrenze
+
+DoFor_04
+
+if_02
+        LDRB    R6, [R1, R2]            ; Lade Sieb[i] in R6
+        CMP     R6, #1                  ; Ist Sieb[i] gleich 1?
+        BNE     endIf_02                ; Überspringe den if-Block, wenn Sieb[i] != 1
+
+then_02
+        STRH    R2, [R7], #2            ; Speichere i und erhöhe die Adresse um 2 Byte
+        ADD     R8, #1                  ; Erhöhe die Anzahl der Primzahlen um 1
+
+endIf_02
+
+Step_04
+        ADD     R2, #1                  ; i++
+        B       Until_04
+
+endFor_04
+
+
+Stop
+        B       Stop
+
+        END
